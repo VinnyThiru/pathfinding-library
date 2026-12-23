@@ -28,7 +28,7 @@ def _replace(tree, path, donor):
 
 
 def crossover(first: Expression, second: Expression, rng: Random,
-              max_depth: int = 5) -> Expression:
+              max_depth: int = 12) -> Expression:
     """Graft a subtree from one parent into the other.
 
     Sample uniformly among feasible grafts in the chosen direction that

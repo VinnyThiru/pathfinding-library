@@ -21,7 +21,7 @@ def _grow(rng, depth):
             _grow(rng, depth - 1))
 
 
-def mutate(tree: Expression, rng: Random, max_depth: int = 5) -> Expression:
+def mutate(tree: Expression, rng: Random, max_depth: int = 12) -> Expression:
     """Replace one uniformly chosen subtree, including possibly the root.
 
     Depth counts edges. Supply a valid parent within the limit. A mutation
