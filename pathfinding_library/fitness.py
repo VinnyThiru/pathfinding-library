@@ -1,10 +1,11 @@
 """Developer-weighted linear fitness scoring.
 
 Scores must already be normalized to 0–100, where higher is better.
-Weights express the developer's priorities on a scale of 1–100.
+Weights express the developer's priorities on a scale of 0–100 (zero disables a metric).
 """
 
 from math import isfinite
+from statistics import pstdev
 from typing import Mapping
 
 
@@ -23,10 +24,10 @@ def _validate(values: Mapping[str, float], minimum: float, label: str) -> None:
 
 
 def actual_fitness(
-    weights: Mapping[str, float], scores: Mapping[str, float]
+    weights: Mapping[str, int], scores: Mapping[str, float]
 ) -> float:
     """F_actual = sum(w_i * x_i). Higher is better."""
-    _validate(weights, 1, "weights")
+    _validate_weights(weights)
     _validate(scores, 0, "scores")
 
     if weights.keys() != scores.keys():
@@ -35,15 +36,74 @@ def actual_fitness(
     return sum(weights[name] * scores[name] for name in weights)
 
 
-def theoretical_fitness(weights: Mapping[str, float]) -> float:
+def theoretical_fitness(weights: Mapping[str, int]) -> float:
     """F_theoretical = 100 * sum(w_i)."""
-    _validate(weights, 1, "weights")
+    _validate_weights(weights)
     return 100 * sum(weights.values())
 
 
 def fitness_gap(
-    weights: Mapping[str, float], scores: Mapping[str, float]
+    weights: Mapping[str, int], scores: Mapping[str, float]
 ) -> float:
     """Delta F = F_theoretical - F_actual. Lower is better."""
     actual = actual_fitness(weights, scores)
     return theoretical_fitness(weights) - actual
+
+
+METRICS = (
+    "optimality", "bytecode_efficiency", "success_rate",
+    "memory_efficiency", "consistency", "worst_case",
+)
+
+
+def _validate_weights(weights):
+    if not weights or any(type(w) is not int or not 0 <= w <= 100
+                          for w in weights.values()):
+        raise ValueError("Weights must be integers from 0 to 100")
+    if not any(weights.values()):
+        raise ValueError("Enable at least one metric")
+
+
+def pathfinding_scores(trials):
+    """Aggregate one candidate's trials. Use None for failure or timeout.
+
+    Each successful trial supplies optimality, bytecode_efficiency and
+    memory_efficiency as normalized 0–100 scores. Failures contribute zero
+    to each average. Consistency measures optimality stability among
+    successes, scaled by the success fraction. Worst case is the lowest
+    optimality across all trials. Discard invalid formulas before scoring.
+    """
+    fields = ("optimality", "bytecode_efficiency", "memory_efficiency")
+    totals = dict.fromkeys(fields, 0.0)
+    optimalities = []
+    count = 0
+    for trial in trials:
+        count += 1
+        if trial is None:
+            continue
+        if trial.keys() != set(fields):
+            raise ValueError(f"Expected trial scores for {fields}")
+        _validate(trial, 0, "trial")
+        for key in fields:
+            totals[key] += trial[key]
+        optimalities.append(trial["optimality"])
+    if not count:
+        raise ValueError("At least one trial is required")
+
+    fraction = len(optimalities) / count
+    # Population standard deviation on [0, 100] is at most 50.
+    stability = max(0, 100 - 2 * pstdev(optimalities)) if optimalities else 0
+    return {
+        **{key: total / count for key, total in totals.items()},
+        "success_rate": 100 * fraction,
+        "consistency": stability * fraction,
+        "worst_case": min(optimalities) if len(optimalities) == count else 0,
+    }
+
+
+def pathfinding_fitness(weights: Mapping[str, int], trials) -> float:
+    """Score an entire benchmark using all six named integer weights."""
+    if weights.keys() != set(METRICS):
+        raise ValueError(f"Expected weights for {METRICS}")
+    _validate_weights(weights)
+    return actual_fitness(weights, pathfinding_scores(trials))

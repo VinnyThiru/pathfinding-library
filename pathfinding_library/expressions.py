@@ -5,6 +5,7 @@ For example, ("+", "g", ("*", 2, "h")) represents g + 2*h.
 """
 
 import operator
+from math import isfinite
 from typing import Mapping, Union
 
 
@@ -19,6 +20,16 @@ OPERATORS = {
 }
 
 
+class InvalidPriority(ValueError):
+    pass
+
+
+def _finite(value):
+    if isinstance(value, float) and not isfinite(value):
+        raise InvalidPriority("Nonfinite expression value")
+    return value
+
+
 def evaluate(expression: Expression, variables: Mapping[str, Number]) -> Number:
     """Evaluate a tree using the supplied variable values.
 
@@ -26,13 +37,13 @@ def evaluate(expression: Expression, variables: Mapping[str, Number]) -> Number:
     TypeError, and division by zero raises ZeroDivisionError.
     """
     if isinstance(expression, (int, float)) and not isinstance(expression, bool):
-        return expression
+        return _finite(expression)
 
     if isinstance(expression, str):
         value = variables[expression]
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             raise TypeError(f"Variable {expression!r} must be numeric")
-        return value
+        return _finite(value)
 
     if not isinstance(expression, tuple) or len(expression) != 3:
         raise ValueError("Expected a number, variable, or (operator, left, right)")
@@ -41,4 +52,5 @@ def evaluate(expression: Expression, variables: Mapping[str, Number]) -> Number:
     if not isinstance(op, str) or op not in OPERATORS:
         raise ValueError(f"Unsupported operator: {op!r}")
 
-    return OPERATORS[op](evaluate(left, variables), evaluate(right, variables))
+    return _finite(OPERATORS[op](evaluate(left, variables), evaluate(right, variables)))
+
