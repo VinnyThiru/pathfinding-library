@@ -59,27 +59,31 @@ def generate_map(*, seed: int, cost_range=(1, 1), size=20, density=0.15):
     """Return (solvable map, optimal cost). Bounds are inclusive positive ints.
 
     For paired comparisons, changing cost_range preserves walls and endpoints.
-    The start is free. Equal bounds give a constant cost per move.
+    Use size=N or size=(height, width). The start is free. Equal bounds give a constant cost per move.
     """
     if (not isinstance(cost_range, tuple) or len(cost_range) != 2
             or any(type(x) is not int or x < 1 for x in cost_range)
             or cost_range[0] > cost_range[1]):
         raise ValueError("Expected cost_range=(low, high) with 1 <= low <= high")
-    if type(seed) is not int or type(size) is not int or size < 2:
-        raise ValueError("Use an integer seed and an integer size >= 2")
-    if not 0 <= density < 1 or round(size * size * density) > size * size - 2:
+    shape = (size, size) if type(size) is int else size
+    if (type(seed) is not int or not isinstance(shape, tuple) or len(shape) != 2
+            or any(type(n) is not int or n < 1 for n in shape)):
+        raise ValueError("Use an integer seed and positive integer dimensions")
+    height, width = shape
+    cells = height * width
+    if not 0 <= density < 1 or round(cells * density) > cells - 2:
         raise ValueError("Density must leave room for two endpoints")
 
     layout = Random(seed)
     terrain = Random(layout.getrandbits(128))
-    count = round(size * size * density)
+    count = round(cells * density)
     for _ in range(100):
-        start, goal, *blocked = layout.sample(range(size * size), count + 2)
+        start, goal, *blocked = layout.sample(range(cells), count + 2)
         walls = set(blocked)
         costs = tuple(tuple(
-            None if row * size + col in walls else terrain.randint(*cost_range)
-            for col in range(size)) for row in range(size))
-        grid = TrainingMap(costs, divmod(start, size), divmod(goal, size), cost_range)
+            None if row * width + col in walls else terrain.randint(*cost_range)
+            for col in range(width)) for row in range(height))
+        grid = TrainingMap(costs, divmod(start, width), divmod(goal, width), cost_range)
         optimal = grid.path_cost()
         if optimal is not None:
             return grid, optimal

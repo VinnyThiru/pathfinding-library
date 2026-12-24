@@ -1,11 +1,12 @@
-"""Select four elites and produce one generation of 100 candidates."""
+"""Evolve priority expressions with four elites and 96 offspring per round."""
 from itertools import combinations
 from math import isfinite
 from random import Random
 
 from .crossover import crossover
 from .mutation import mutate
-from .population import valid_candidate
+from .population import initialize_population, score_candidate, valid_candidate
+from .training import generate_map
 
 
 def select_elites(scored):
@@ -48,3 +49,54 @@ def next_generation(scored, rng: Random):
             population.append(_offspring(crossover, first, second, rng))
             population.append(_offspring(crossover, second, first, rng))
     return population
+
+
+def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
+           generations, maps_per_density=1, memory_score=None):
+    """Return (final expression, raw fitness) after generations scored batches.
+
+    The initial population counts as generation one. Each batch contains
+    maps_per_density maps at each of five obstacle densities. Both batches
+    influence selection, so keep test maps separate. Ties retain input order.
+    """
+    if type(seed) is not int:
+        raise ValueError("Use an integer seed")
+    if any(type(n) is not int or n < 1 for n in (generations, maps_per_density)):
+        raise ValueError("Generation and map counts must be positive integers")
+
+    # Changing reproduction draws must not change the map sequence.
+    map_rng = Random(f"maps:{seed}")
+    rng = Random(f"reproduction:{seed}")
+
+    def batch():
+        return tuple(
+            generate_map(seed=map_rng.getrandbits(128), size=grid_size,
+                         cost_range=cost_range, density=density)
+            for density in (0.05, 0.10, 0.15, 0.20, 0.25)
+            for _ in range(maps_per_density)
+        )
+
+    def score(expr, maps):
+        return score_candidate(expr, maps, bytecode_budget=bytecode_budget,
+                               weights=weights, memory_score=memory_score)
+
+    population = initialize_population(seed=seed)
+    fixed = batch()
+    for generation in range(generations):
+        fresh = batch()
+        scored = []
+        for expr in population:
+            reference = score(expr, fixed)
+            if reference is None:
+                continue
+            randomized = score(expr, fresh)
+            if randomized is None:
+                continue
+            fitness = 0.75 * reference + 0.25 * randomized
+            scored.append((expr, fitness))
+
+        if not scored:
+            raise ValueError("No valid candidates in this generation")
+        if generation == generations - 1:
+            return max(scored, key=lambda pair: pair[1])
+        population = next_generation(scored, rng)
