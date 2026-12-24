@@ -20,16 +20,22 @@ def select_elites(scored):
     if len(eligible) < 4:
         raise ValueError("Four scored candidates are required")
     eligible.sort(key=lambda pair: pair[1], reverse=True)
+    #above expression returns a list of tuples, where each tuple contains an expression and its corresponding fitness score. The list is sorted in descending order based on the fitness scores, so that the candidates with the highest fitness scores are at the front of the list. The function then returns a list of the top four expressions (the elites) from this sorted list.
     return [expr for expr, score in eligible[:4]]
+    #the above expression returns a list of the top four expressions (the elites) from this sorted list. python unpacks expr and score then only adds expr to the new list
 
 
 def _offspring(operator, *args):
+    #args collects any number of positional arguments into a tuple when defining a function and unpacks them into individual arguments when calling a function.
     # Retry the same slot so rejection cannot change reproduction quotas.
     for _ in range(100):
         child = operator(*args)
+        #Generates a child through either mutation or crossover.
         if valid_candidate(child):
             return child
+            #If valid, return immediately and exit the function. Otherwise, try again.
     raise RuntimeError("No valid offspring for this slot after 100 attempts")
+    #Only raises an error if all 100 attempts fail.
 
 
 def next_generation(scored, rng: Random):
@@ -40,15 +46,18 @@ def next_generation(scored, rng: Random):
     """
     parents = select_elites(scored)
     population = parents.copy()
+    # copies the parents list to a new list called population, which will hold the next generation of candidates. This ensures that the original parents list remains unchanged
     for parent in parents:
         for _ in range(18):
             population.append(_offspring(mutate, parent, rng))
+    # this for loop generates 18 mutated offspring for each of the four elite parents creating 72 offspring
 
     for first, second in combinations(parents, 2):
         for _ in range(2):
             population.append(_offspring(crossover, first, second, rng))
             population.append(_offspring(crossover, second, first, rng))
     return population
+    # Generates 24 crossover offspring, reversing parent order to cover both directions
 
 
 def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
