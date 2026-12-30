@@ -22,7 +22,7 @@ def priority_order(expr):
 
 
 def select_elites(scored, *, parent_history=None, selection="tree",
-                  probes=(), similarity_threshold=0.95):
+                  probes=(), similarity_threshold=0.90):
     """Rank valid candidates stably and retain four distinct expression trees."""
     if selection not in ("tree", "order", "behavior"):
         raise ValueError("selection must be tree, order or behavior")
@@ -69,7 +69,7 @@ def _offspring(operator, *args):
 
 
 def next_generation(scored, rng: Random, *, parent_history=None, selection="tree",
-                  probes=(), similarity_threshold=0.95):
+                  probes=(), similarity_threshold=0.90):
     """Carry four elites forward, then generate 57 mutations, 24 crosses and 15 random trees.
 
     Reuse the same seeded Random across generations. The caller evaluates
@@ -100,7 +100,7 @@ def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
            generations, maps_per_density=1, memory_score=None,
            patience=10, min_delta=0, history=None, mode="compiled",
            seed_baselines=True, density=None, parent_history=None,
-           selection="tree", excess_penalty=2.0, similarity_threshold=0.95):
+           selection="tree", excess_penalty=2.0, similarity_threshold=0.90):
     """Return (final expression, raw fitness) after generations scored batches.
 
     The initial population counts as generation one. Each batch contains

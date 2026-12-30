@@ -113,7 +113,7 @@ reports raw measured costs and ratios.
 
 ## Behavioral similarity
 
-The benchmark CLI defaults to `--selection behavior --similarity-threshold 0.95`.
+The benchmark CLI defaults to `--selection behavior --similarity-threshold 0.90`.
 For the Python API, pass `selection="behavior"` to evolve or run. The previous
 tree and order modes remain available for comparison.
 

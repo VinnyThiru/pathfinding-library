@@ -23,16 +23,16 @@ class BehaviorTests(TestCase):
         self.assertEqual(tree_size(("+", 1, ("*", 3, "h"))), 5)
 
     def test_threshold_inclusive(self):
-        probes = [self.probes[1]] * 19 + self.probes[:1]
+        probes = [self.probes[1]] * 9 + self.probes[:1]
         scored = [("h", 10), ("g", 9), (("-", 0, "h"), 8), (2, 7)]
         log = []
         selected = select_elites(scored, selection="behavior", probes=probes,
                                  parent_history=log)
-        self.assertEqual(log[0]["skipped"][0], (2, 1, .95))
+        self.assertEqual(log[0]["skipped"][0], (2, 1, .90))
         self.assertIn(2, log[0]["backfilled_ranks"])
         self.assertEqual(len(set(selected)), 4)
         self.assertEqual(select_elites(scored, selection="behavior", probes=probes,
-                                       similarity_threshold=.96)[:2], ["h", "g"])
+                                       similarity_threshold=.91)[:2], ["h", "g"])
 
     def test_smaller_tree_on_equal_fitness(self):
         big = ("*", 2, "h")
@@ -59,6 +59,7 @@ class BehaviorTests(TestCase):
             run(folder, seed=42, count=2, size=6, generations=2,
                 selection="behavior", density=.2)
             report = json.loads((Path(folder) / "run.json").read_text())
+            self.assertEqual(report["config"]["similarity_threshold"], .90)
             trace = report["parent_history"][0]
             self.assertGreater(trace["probe_count"], 0)
             self.assertEqual(len(trace["selected"]), 4)
