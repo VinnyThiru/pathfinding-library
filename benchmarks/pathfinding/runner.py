@@ -36,13 +36,14 @@ def benchmark(expression, maps, budget, *, mode="compiled"):
 
 def run(out, seed=42, size=8, count=100, budget=30000, generations=30, max_cost=1,
         patience=10, mode="compiled", seed_baselines=False, density=None,
-        maps_per_density=1, profile="consistency", selection="tree", excess_penalty=2.0):
+        maps_per_density=1, profile="consistency", selection="tree", excess_penalty=2.0,
+        similarity_threshold=0.95):
     history, parents = [], []
     config = dict(seed=seed, grid_size=size, cost_range=(1, max_cost),
                   bytecode_budget=budget, weights=PROFILES[profile], generations=generations,
                   patience=patience, mode=mode, seed_baselines=seed_baselines,
                   density=density, maps_per_density=maps_per_density, selection=selection,
-                  excess_penalty=excess_penalty)
+                  excess_penalty=excess_penalty, similarity_threshold=similarity_threshold)
     winner, score = evolve(**config, history=history, parent_history=parents)
     rows = benchmark(winner, cases(seed, size, count, config["cost_range"], density), budget, mode=mode)
     out = Path(out)
@@ -66,7 +67,8 @@ def run(out, seed=42, size=8, count=100, budget=30000, generations=30, max_cost=
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="benchmark-results")
-    parser.add_argument("--selection", choices=("tree", "order"), default="tree")
+    parser.add_argument("--selection", choices=("tree", "order", "behavior"), default="behavior")
+    parser.add_argument("--similarity-threshold", type=float, default=0.95)
     parser.add_argument("--profile", choices=tuple(PROFILES), default="consistency")
     parser.add_argument("--mode", choices=("compiled", "interpreted"), default="compiled")
     parser.add_argument("--seed-baselines", action="store_true")

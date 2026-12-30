@@ -110,3 +110,38 @@ lower-level pathfinding_scores and pathfinding_fitness functions, pass raw
 inverse-ratio percentages and specify excess_penalty=2 to apply the penalty.
 These helpers default to consuming existing scores unchanged. The CSV always
 reports raw measured costs and ratios.
+
+## Behavioral similarity
+
+The benchmark CLI defaults to `--selection behavior --similarity-threshold 0.95`.
+For the Python API, pass `selection="behavior"` to evolve or run. The previous
+tree and order modes remain available for comparison.
+
+Each round replays a short Dijkstra search on the fixed and fresh training
+grids. Each snapshot contains competing nodes sorted by cost so far, then
+coordinates. For every candidate, record the index of the lowest-priority
+node in each snapshot. The first index wins ties, as in the search queue.
+Similarity is the fraction of snapshots with matching choices. The filter
+uses at most 32 snapshots in the first 128 queue pops per grid. This work is
+outside the per-search bytecode budget and never uses held-out maps.
+
+During reproduction, scan candidates by fitness, then by smaller tree size.
+Skip an expression if its choices match any chosen parent's at or above the
+threshold. A formula that fails arithmetic on a probe is ineligible for that
+round's parent selection. If fewer than four behaviors qualify, backfill
+with the best skipped distinct trees to keep all four slots. With zero
+snapshots, selection uses fitness, size and distinct trees alone. Fewer than
+four eligible trees still raises an error.
+
+In run.json, each parent history entry includes probe_count, skipped triples
+(candidate rank, matched parent rank, agreement fraction) and backfilled_ranks.
+The filter is a sample-based diversity heuristic. It cannot establish global
+equivalence or simplify a single tree internally.
+
+```python
+from pathfinding_library.behavior import frontiers, similarity
+from pathfinding_library.training import generate_map
+
+grid, _ = generate_map(seed=42, size=80, density=.4, cost_range=(1, 10))
+print(similarity("h", ("*", "h", "h"), frontiers(grid)))
+```

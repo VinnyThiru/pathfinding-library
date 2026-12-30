@@ -5,6 +5,7 @@ from random import Random
 
 from .crossover import crossover
 from .compiler import prepare
+from .behavior import diverse_parents, frontiers, tree_size
 from .expressions import InvalidPriority
 from .mutation import mutate
 from .population import _random_tree, initialize_population, score_candidate, valid_candidate
@@ -20,13 +21,16 @@ def priority_order(expr):
     return tuple(ranks[value] for value in values)
 
 
-def select_elites(scored, *, parent_history=None, selection="tree"):
+def select_elites(scored, *, parent_history=None, selection="tree",
+                  probes=(), similarity_threshold=0.95):
     """Rank valid candidates stably and retain four distinct expression trees."""
-    if selection not in ("tree", "order"):
-        raise ValueError("selection must be tree or order")
+    if selection not in ("tree", "order", "behavior"):
+        raise ValueError("selection must be tree, order or behavior")
     eligible = [(expr, score) for expr, score in scored
                 if score is not None and isfinite(score)]
     eligible.sort(key=lambda pair: pair[1], reverse=True)
+    if selection == "behavior":
+        return diverse_parents(eligible, tuple(probes), similarity_threshold, parent_history)
     # Skip copies and keep scanning down the ranking until four slots are full.
     chosen = []
     seen = set()
@@ -64,13 +68,15 @@ def _offspring(operator, *args):
     #Only raises an error if all 100 attempts fail.
 
 
-def next_generation(scored, rng: Random, *, parent_history=None, selection="tree"):
+def next_generation(scored, rng: Random, *, parent_history=None, selection="tree",
+                  probes=(), similarity_threshold=0.95):
     """Carry four elites forward, then generate 57 mutations, 24 crosses and 15 random trees.
 
     Reuse the same seeded Random across generations. The caller evaluates
     the returned population, including runtime checks for invalid math.
     """
-    parents = select_elites(scored, parent_history=parent_history, selection=selection)
+    parents = select_elites(scored, parent_history=parent_history, selection=selection,
+                            probes=probes, similarity_threshold=similarity_threshold)
     population = parents.copy()
     # copies the parents list to a new list called population, which will hold the next generation of candidates. This ensures that the original parents list remains unchanged
     # Each parent gets 14 mutations. Randomly assign the remaining slot.
@@ -94,7 +100,7 @@ def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
            generations, maps_per_density=1, memory_score=None,
            patience=10, min_delta=0, history=None, mode="compiled",
            seed_baselines=True, density=None, parent_history=None,
-           selection="tree", excess_penalty=2.0):
+           selection="tree", excess_penalty=2.0, similarity_threshold=0.95):
     """Return (final expression, raw fitness) after generations scored batches.
 
     The initial population counts as generation one. Each batch contains
@@ -133,6 +139,13 @@ def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
     incumbent = None
     stale = 0
     fixed = batch()
+    def sample(batch):
+        return tuple(options for grid, _ in batch for options in frontiers(grid))
+
+    if selection == "behavior":
+        if not 0 < similarity_threshold <= 1:
+            raise ValueError("similarity_threshold must be in (0, 1]")
+        fixed_probes = sample(fixed)
     for generation in range(generations):
         fresh = batch()
         scored = []
@@ -148,6 +161,8 @@ def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
 
         if not scored:
             raise ValueError("No valid candidates in this generation")
+        if selection == "behavior":
+            scored.sort(key=lambda pair: tree_size(pair[0]))
         winner, best = max(scored, key=lambda pair: pair[1])
         if patience is not None:
             # Compare on identical maps. A new batch can change both scores.
@@ -160,9 +175,14 @@ def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
                 incumbent, stale = winner, 0
             else:
                 stale += 1
+                if selection == "behavior" and best == current and tree_size(winner) < tree_size(incumbent):
+                    incumbent = winner
                 winner, best = incumbent, current
         if history is not None:
             history.append((generation + 1, winner, best, stale))
         if generation + 1 == generations or stale == patience:
             return winner, best
-        population = next_generation(scored, rng, parent_history=parent_history, selection=selection)
+        probes = fixed_probes + sample(fresh) if selection == "behavior" else ()
+        population = next_generation(
+            scored, rng, parent_history=parent_history, selection=selection,
+            probes=probes, similarity_threshold=similarity_threshold)
