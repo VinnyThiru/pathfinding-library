@@ -61,13 +61,18 @@ def next_generation(scored, rng: Random):
 
 
 def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
-           generations, maps_per_density=1, memory_score=None):
+           generations, maps_per_density=1, memory_score=None,
+           patience=None, min_delta=0, history=None):
     """Return (final expression, raw fitness) after generations scored batches.
 
     The initial population counts as generation one. Each batch contains
     maps_per_density maps at each of five obstacle densities. Both batches
     influence selection, so keep test maps separate. Ties retain input order.
     """
+    if patience is not None and (type(patience) is not int or patience < 1):
+        raise ValueError("patience must be a positive integer or None")
+    if not isfinite(min_delta) or min_delta < 0:
+        raise ValueError("min_delta must be finite and nonnegative")
     if type(seed) is not int:
         raise ValueError("Use an integer seed")
     if any(type(n) is not int or n < 1 for n in (generations, maps_per_density)):
@@ -90,6 +95,8 @@ def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
                                weights=weights, memory_score=memory_score)
 
     population = initialize_population(seed=seed)
+    incumbent = None
+    stale = 0
     fixed = batch()
     for generation in range(generations):
         fresh = batch()
@@ -106,6 +113,21 @@ def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
 
         if not scored:
             raise ValueError("No valid candidates in this generation")
-        if generation == generations - 1:
-            return max(scored, key=lambda pair: pair[1])
+        winner, best = max(scored, key=lambda pair: pair[1])
+        if patience is not None:
+            # Compare on identical maps. A new batch can change both scores.
+            current = dict(scored).get(incumbent)
+            if current is None and incumbent is not None and incumbent not in population:
+                a, b = score(incumbent, fixed), score(incumbent, fresh)
+                if a is not None and b is not None:
+                    current = 0.75 * a + 0.25 * b
+            if current is None or best - current > min_delta:
+                incumbent, stale = winner, 0
+            else:
+                stale += 1
+                winner, best = incumbent, current
+        if history is not None:
+            history.append((generation + 1, winner, best, stale))
+        if generation + 1 == generations or stale == patience:
+            return winner, best
         population = next_generation(scored, rng)

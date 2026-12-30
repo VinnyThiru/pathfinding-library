@@ -1,1 +1,66 @@
-"""Budget-controlled benchmark execution (planned)."""
+"""Run from the repository root with python -m benchmarks.pathfinding.runner."""
+import argparse
+import csv
+import json
+import platform
+from pathlib import Path
+
+from pathfinding_library.budget import run_trial
+from pathfinding_library.evolution import evolve
+from pathfinding_library.expressions import InvalidPriority
+from .baselines import SOLVERS
+from .maps import cases
+
+WEIGHTS = dict(optimality=30, bytecode_efficiency=20, success_rate=40,
+               memory_efficiency=0, consistency=5, worst_case=5)
+
+
+def benchmark(expression, maps, budget):
+    solvers = {**SOLVERS, "WCKD": expression}
+    rows = []
+    for index, key, density, grid, optimal in maps:
+        for name, formula in solvers.items():
+            try:
+                trial = run_trial(grid, formula, budget)
+            except (ArithmeticError, InvalidPriority) as exc:
+                raise ValueError(f"{name} disqualified on map {index}") from exc
+            rows.append(dict(map_id=index, map_seed=str(key), density=density,
+                             solver=name, budget=budget, optimal=optimal,
+                             cost=trial.cost, success=int(trial.cost is not None),
+                             exhausted=int(trial.exhausted), bytecodes=trial.bytecodes,
+                             cost_ratio=trial.cost / optimal if trial.cost is not None else None))
+    return rows
+
+
+def run(out, seed=42, size=8, count=100, budget=30000, generations=10, max_cost=1):
+    history = []
+    config = dict(seed=seed, grid_size=size, cost_range=(1, max_cost),
+                  bytecode_budget=budget, weights=WEIGHTS, generations=generations,
+                  patience=5)
+    winner, score = evolve(**config, history=history)
+    rows = benchmark(winner, cases(seed, size, count, config["cost_range"]), budget)
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    with (out / "trials.csv").open("w", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    metadata = dict(config=config, count=count, history=history, winner=winner,
+                    fitness=score, python=platform.python_version())
+    (out / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    print("Winner", winner, "after", len(history), "generations")
+    for name in (*SOLVERS, "WCKD"):
+        group = [r for r in rows if r["solver"] == name]
+        solved = [r["cost_ratio"] for r in group if r["success"]]
+        ratio = sum(solved) / len(solved) if solved else None
+        print(name, len(solved), "/", count, "mean opcodes",
+              sum(r["bytecodes"] for r in group) / count, "solved ratio", ratio)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", default="benchmark-results")
+    for option, default in dict(seed=42, size=8, count=100, budget=30000,
+                                generations=10, max_cost=1).items():
+        parser.add_argument("--" + option.replace("_", "-"), type=int, default=default)
+    run(**vars(parser.parse_args()))
