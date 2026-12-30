@@ -1,4 +1,4 @@
-"""Generation zero and trial scoring. No selection or reproduction here."""
+"""Random expressions and trial scoring. No selection or reproduction here."""
 from random import Random
 
 from .budget import run_trial
@@ -12,11 +12,13 @@ def _random_tree(rng, depth):
     if depth and rng.random() < 0.5:
         return (rng.choice(tuple(OPERATORS)), _random_tree(rng, depth - 1),
                 _random_tree(rng, depth - 1))
-    kind = rng.randrange(4)
+    kind = rng.randrange(5)
     if kind < 2:
         return ("g", "h")[kind]
     if kind == 2:
         return rng.randint(-10, 10)
+    if kind == 4:
+        return rng.choice((0.5, 1))
     return rng.uniform(-10, 10)
 
 
@@ -46,7 +48,7 @@ def initialize_population(*, seed: int, size=100, max_depth=8, seed_baselines=Tr
 
 
 def score_candidate(expression, maps, *, bytecode_budget, weights,
-                    memory_score=None, mode="compiled"):
+                    memory_score=None, mode="compiled", excess_penalty=2.0):
     """Return None for invalid math, zero credit for each unsuccessful trial.
 
     maps contains (grid, optimal_cost) pairs from generate_map. If memory
@@ -72,4 +74,4 @@ def score_candidate(expression, maps, *, bytecode_budget, weights,
             "memory_efficiency": (memory_score(grid, expression)
                                   if weights["memory_efficiency"] else 0),
         })
-    return pathfinding_fitness(weights, trials)
+    return pathfinding_fitness(weights, trials, excess_penalty=excess_penalty)

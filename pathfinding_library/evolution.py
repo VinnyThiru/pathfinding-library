@@ -1,4 +1,4 @@
-"""Evolve priority expressions with four elites and 96 offspring per round."""
+"""Evolve priority expressions with four elites, 81 offspring and 15 immigrants per round."""
 from itertools import combinations
 from math import isfinite
 from random import Random
@@ -7,7 +7,7 @@ from .crossover import crossover
 from .compiler import prepare
 from .expressions import InvalidPriority
 from .mutation import mutate
-from .population import initialize_population, score_candidate, valid_candidate
+from .population import _random_tree, initialize_population, score_candidate, valid_candidate
 from .training import generate_map
 
 
@@ -65,7 +65,7 @@ def _offspring(operator, *args):
 
 
 def next_generation(scored, rng: Random, *, parent_history=None, selection="tree"):
-    """Carry four elites forward, then generate 72 mutations and 24 crosses.
+    """Carry four elites forward, then generate 57 mutations, 24 crosses and 15 random trees.
 
     Reuse the same seeded Random across generations. The caller evaluates
     the returned population, including runtime checks for invalid math.
@@ -73,24 +73,28 @@ def next_generation(scored, rng: Random, *, parent_history=None, selection="tree
     parents = select_elites(scored, parent_history=parent_history, selection=selection)
     population = parents.copy()
     # copies the parents list to a new list called population, which will hold the next generation of candidates. This ensures that the original parents list remains unchanged
-    for parent in parents:
-        for _ in range(18):
+    # Each parent gets 14 mutations. Randomly assign the remaining slot.
+    extra = rng.randrange(4)
+    for index, parent in enumerate(parents):
+        for _ in range(14 + (index == extra)):
             population.append(_offspring(mutate, parent, rng))
-    # this for loop generates 18 mutated offspring for each of the four elite parents creating 72 offspring
+
 
     for first, second in combinations(parents, 2):
         for _ in range(2):
             population.append(_offspring(crossover, first, second, rng))
             population.append(_offspring(crossover, second, first, rng))
+    # Independent draws from the initializer, without any parent material.
+    for _ in range(15):
+        population.append(_offspring(_random_tree, rng, 8))
     return population
-    # Generates 24 crossover offspring, reversing parent order to cover both directions
 
 
 def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
            generations, maps_per_density=1, memory_score=None,
            patience=10, min_delta=0, history=None, mode="compiled",
            seed_baselines=True, density=None, parent_history=None,
-           selection="tree"):
+           selection="tree", excess_penalty=2.0):
     """Return (final expression, raw fitness) after generations scored batches.
 
     The initial population counts as generation one. Each batch contains
@@ -122,7 +126,8 @@ def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
 
     def score(expr, maps):
         return score_candidate(expr, maps, bytecode_budget=bytecode_budget,
-                               weights=weights, memory_score=memory_score, mode=mode)
+                               weights=weights, memory_score=memory_score, mode=mode,
+                               excess_penalty=excess_penalty)
 
     population = initialize_population(seed=seed, seed_baselines=seed_baselines)
     incumbent = None

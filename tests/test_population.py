@@ -56,7 +56,10 @@ class GenerationTests(unittest.TestCase):
 
     def test_weighted_selection_pressure(self):
         self.assertEqual(self.score("g"), 100)
-        self.assertAlmostEqual(self.score("h"), 400 / 11)
+        self.assertEqual(self.score("h"), 0)
+        legacy = score_candidate("h", [(self.grid, 4)], weights=self.weights,
+                                 bytecode_budget=100000, excess_penalty=0)
+        self.assertAlmostEqual(legacy, 400 / 11)
 
     def test_memory_requires_measurement(self):
         self.weights["memory_efficiency"] = 1

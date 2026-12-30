@@ -77,8 +77,12 @@ and five maps per density each generation uses five fixed and five fresh maps.
 At each reproduction step, scan valid candidates in descending fitness order.
 Ties retain population order. The default selection skips duplicate expression
 trees and keeps the next best distinct candidate. If fewer than four qualify,
-selection raises an error. The reproduction quotas remain 4 elites, 72 mutations
-and 24 crossover children.
+selection raises an error. Each subsequent generation contains 4 elites, 57 mutations,
+24 crossover children and 15 fresh random trees. Every parent supplies 14
+mutations, with one extra parent chosen uniformly for the 57th mutation.
+Random trees use the same generator as the initial population. They may
+repeat an existing formula. Both random generation and mutation explicitly
+offer 0.5 and 1 as leaves.
 
 With `--selection order`, also skip candidates producing the same priority
 ordering (including ties) on a fixed 6 by 7 grid of test inputs. Formulas
@@ -91,3 +95,18 @@ Both keep success at 40, optimality at 30, worst case at 5 and memory at 0.
 For each reproduction, run.json records the unfiltered top four eligible pairs
 and the selected (eligible rank, tree, raw fitness) triples in parent_history.
 The final scored generation has no reproduction step.
+
+## Excess path cost
+
+Training and the benchmark now default to `--excess-penalty 2`. For a successful
+trial with cost C and optimal cost C*, the optimality component is
+`100 * max(0, 1 - penalty * (C/C* - 1))`. A 10% overrun earns 80 points and
+a 50% overrun earns zero. The weighted sum and success credit stay unchanged.
+Consistency and worst case still use the original inverse cost ratio.
+
+Use `--excess-penalty 0` to restore the previous inverse-ratio score, or pass
+`excess_penalty=0` to evolve or score_candidate. For direct calls to the
+lower-level pathfinding_scores and pathfinding_fitness functions, pass raw
+inverse-ratio percentages and specify excess_penalty=2 to apply the penalty.
+These helpers default to consuming existing scores unchanged. The CSV always
+reports raw measured costs and ratios.

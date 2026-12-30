@@ -4,7 +4,7 @@ from random import Random
 
 from .expressions import OPERATORS, Expression
 
-LEAVES = ("g", "h", 1, 2, 3, 5)
+LEAVES = ("g", "h", 0.5, 1, 2, 3, 5)
 
 
 def _paths(tree, path=()):

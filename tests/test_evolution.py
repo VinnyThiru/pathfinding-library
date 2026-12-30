@@ -20,11 +20,13 @@ class EvolutionTests(unittest.TestCase):
 
     @patch("pathfinding_library.evolution.crossover", return_value="h")
     @patch("pathfinding_library.evolution.mutate", return_value="g")
-    def test_equal_participation(self, mutation, cross):
+    @patch("pathfinding_library.evolution._random_tree", return_value=0.5)
+    def test_equal_participation(self, immigrant, mutation, cross):
         pop = next_generation(self.scored, Random(42))
-        self.assertEqual(pop, list(BASELINES) + ["g"] * 72 + ["h"] * 24)
-        self.assertEqual(Counter(c.args[0] for c in mutation.call_args_list),
-                         {parent: 18 for parent in BASELINES})
+        self.assertEqual(pop, list(BASELINES) + ["g"] * 57 + ["h"] * 24 + [0.5] * 15)
+        self.assertEqual(immigrant.call_count, 15)
+        counts = Counter(c.args[0] for c in mutation.call_args_list)
+        self.assertEqual(sorted(counts.values()), [14, 14, 14, 15])
         self.assertEqual(Counter(c.args[:2] for c in cross.call_args_list),
                          {pair: 2 for pair in permutations(BASELINES, 2)})
 
@@ -35,11 +37,11 @@ class EvolutionTests(unittest.TestCase):
         self.assertEqual(pop, next_generation(self.scored, Random(42)))
         self.assertTrue(all(map(valid_candidate, pop)))
 
-    @patch("pathfinding_library.evolution.mutate", side_effect=[("/", 1, 0)] + ["g"] * 72)
+    @patch("pathfinding_library.evolution.mutate", side_effect=[("/", 1, 0)] + ["g"] * 57)
     def test_retry_same_slot(self, mutation):
         pop = next_generation(self.scored, Random(42))
         self.assertEqual(len(pop), 100)
-        self.assertEqual(mutation.call_count, 73)
+        self.assertEqual(mutation.call_count, 58)
         self.assertEqual(mutation.call_args_list[0], mutation.call_args_list[1])
 
     @patch("pathfinding_library.evolution.crossover", return_value=("/", 1, 0))
@@ -70,3 +72,11 @@ class EvolutionTests(unittest.TestCase):
                          ["h", *BASELINES[:3]])
         with self.assertRaisesRegex(ValueError, "distinct"):
             select_elites(scored[:5], selection="order")
+
+    @patch("pathfinding_library.evolution._random_tree",
+           side_effect=[("/", 1, 0)] + [0.5] * 15)
+    def test_retry_invalid_immigrant(self, immigrant):
+        pop = next_generation(self.scored, Random(9))
+        self.assertEqual(len(pop), 100)
+        self.assertEqual(pop[-15:], [0.5] * 15)
+        self.assertEqual(immigrant.call_count, 16)

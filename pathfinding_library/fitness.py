@@ -64,7 +64,15 @@ def _validate_weights(weights):
         raise ValueError("Enable at least one metric")
 
 
-def pathfinding_scores(trials):
+def cost_score(optimality, excess_penalty):
+    """Score excess cost relative to the optimum. Zero restores ratio scoring."""
+    if not excess_penalty or not optimality:
+        return optimality
+    excess = 100 / optimality - 1
+    return max(0.0, 100 * (1 - excess_penalty * excess))
+
+
+def pathfinding_scores(trials, *, excess_penalty=0):
     """Aggregate one candidate's trials. Use None for failure or timeout.
 
     Each successful trial supplies optimality, bytecode_efficiency and
@@ -73,6 +81,8 @@ def pathfinding_scores(trials):
     successes, scaled by the success fraction. Worst case is the lowest
     optimality across all trials. Discard invalid formulas before scoring.
     """
+    if not isfinite(excess_penalty) or excess_penalty < 0:
+        raise ValueError("excess_penalty must be finite and nonnegative")
     fields = ("optimality", "bytecode_efficiency", "memory_efficiency")
     totals = dict.fromkeys(fields, 0.0)
     optimalities = []
@@ -85,7 +95,9 @@ def pathfinding_scores(trials):
             raise ValueError(f"Expected trial scores for {fields}")
         _validate(trial, 0, "trial")
         for key in fields:
-            totals[key] += trial[key]
+            # Preserve raw optimalities for consistency and worst case.
+            totals[key] += (cost_score(trial[key], excess_penalty)
+                            if key == "optimality" else trial[key])
         optimalities.append(trial["optimality"])
     if not count:
         raise ValueError("At least one trial is required")
@@ -101,9 +113,9 @@ def pathfinding_scores(trials):
     }
 
 
-def pathfinding_fitness(weights: Mapping[str, int], trials) -> float:
+def pathfinding_fitness(weights: Mapping[str, int], trials, *, excess_penalty=0) -> float:
     """Score an entire benchmark using all six named integer weights."""
     if weights.keys() != set(METRICS):
         raise ValueError(f"Expected weights for {METRICS}")
     _validate_weights(weights)
-    return actual_fitness(weights, pathfinding_scores(trials))
+    return actual_fitness(weights, pathfinding_scores(trials, excess_penalty=excess_penalty))

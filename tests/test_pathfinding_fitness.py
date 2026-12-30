@@ -38,3 +38,15 @@ class PathfindingFitnessTests(unittest.TestCase):
         for trials in ([], [{}], [dict(self.good, optimality=float("nan"))]):
             with self.assertRaises(ValueError):
                 pathfinding_scores(trials)
+
+    def test_excess_cost_penalty(self):
+        for ratio, expected in [(1, 100), (1.1, 80), (1.25, 50), (1.5, 0), (2, 0)]:
+            trials = [dict(self.good, optimality=100 / ratio)]
+            before = pathfinding_scores(trials)
+            after = pathfinding_scores(trials, excess_penalty=2)
+            self.assertAlmostEqual(after.pop("optimality"), expected)
+            before.pop("optimality")
+            self.assertEqual(before, after)
+        for bad in (-1, float("inf"), float("nan")):
+            with self.assertRaises(ValueError):
+                pathfinding_scores([None], excess_penalty=bad)

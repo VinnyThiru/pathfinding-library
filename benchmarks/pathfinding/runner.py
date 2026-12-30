@@ -36,12 +36,13 @@ def benchmark(expression, maps, budget, *, mode="compiled"):
 
 def run(out, seed=42, size=8, count=100, budget=30000, generations=30, max_cost=1,
         patience=10, mode="compiled", seed_baselines=False, density=None,
-        maps_per_density=1, profile="consistency", selection="tree"):
+        maps_per_density=1, profile="consistency", selection="tree", excess_penalty=2.0):
     history, parents = [], []
     config = dict(seed=seed, grid_size=size, cost_range=(1, max_cost),
                   bytecode_budget=budget, weights=PROFILES[profile], generations=generations,
                   patience=patience, mode=mode, seed_baselines=seed_baselines,
-                  density=density, maps_per_density=maps_per_density, selection=selection)
+                  density=density, maps_per_density=maps_per_density, selection=selection,
+                  excess_penalty=excess_penalty)
     winner, score = evolve(**config, history=history, parent_history=parents)
     rows = benchmark(winner, cases(seed, size, count, config["cost_range"], density), budget, mode=mode)
     out = Path(out)
@@ -69,6 +70,7 @@ if __name__ == "__main__":
     parser.add_argument("--profile", choices=tuple(PROFILES), default="consistency")
     parser.add_argument("--mode", choices=("compiled", "interpreted"), default="compiled")
     parser.add_argument("--seed-baselines", action="store_true")
+    parser.add_argument("--excess-penalty", type=float, default=2.0)
     parser.add_argument("--density", type=float)
     for option, default in dict(seed=42, size=8, count=100, budget=30000,
                                 generations=30, max_cost=1, patience=10, maps_per_density=1).items():

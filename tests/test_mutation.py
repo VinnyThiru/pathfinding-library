@@ -41,3 +41,11 @@ class MutationTests(unittest.TestCase):
         for limit in (-1, 0, True, 2.5):
             with self.assertRaises(ValueError):
                 mutate(("+", "g", "h"), Random(1), limit)
+
+    def test_small_terminals(self):
+        from pathfinding_library.population import _random_tree
+        rng = Random(1)
+        for sample in ([mutate("h", rng, 0) for _ in range(100)],
+                       [_random_tree(rng, 0) for _ in range(100)]):
+            self.assertIn(0.5, sample)
+            self.assertIn(1, sample)
