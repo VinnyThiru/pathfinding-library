@@ -13,6 +13,8 @@ from .maps import cases
 
 WEIGHTS = dict(optimality=30, bytecode_efficiency=20, success_rate=40,
                memory_efficiency=0, consistency=5, worst_case=5)
+PROFILES = {"original": WEIGHTS,
+            "consistency": dict(WEIGHTS, bytecode_efficiency=5, consistency=20)}
 
 
 def benchmark(expression, maps, budget, *, mode="compiled"):
@@ -34,13 +36,13 @@ def benchmark(expression, maps, budget, *, mode="compiled"):
 
 def run(out, seed=42, size=8, count=100, budget=30000, generations=30, max_cost=1,
         patience=10, mode="compiled", seed_baselines=False, density=None,
-        maps_per_density=1):
-    history = []
+        maps_per_density=1, profile="consistency", selection="tree"):
+    history, parents = [], []
     config = dict(seed=seed, grid_size=size, cost_range=(1, max_cost),
-                  bytecode_budget=budget, weights=WEIGHTS, generations=generations,
+                  bytecode_budget=budget, weights=PROFILES[profile], generations=generations,
                   patience=patience, mode=mode, seed_baselines=seed_baselines,
-                  density=density, maps_per_density=maps_per_density)
-    winner, score = evolve(**config, history=history)
+                  density=density, maps_per_density=maps_per_density, selection=selection)
+    winner, score = evolve(**config, history=history, parent_history=parents)
     rows = benchmark(winner, cases(seed, size, count, config["cost_range"], density), budget, mode=mode)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -48,7 +50,7 @@ def run(out, seed=42, size=8, count=100, budget=30000, generations=30, max_cost=
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    metadata = dict(config=config, count=count, history=history, winner=winner,
+    metadata = dict(profile=profile, parent_history=parents, config=config, count=count, history=history, winner=winner,
                     fitness=score, python=platform.python_version())
     (out / "run.json").write_text(json.dumps(metadata, indent=2) + "\n")
     print("Winner", winner, "after", len(history), "generations")
@@ -63,6 +65,8 @@ def run(out, seed=42, size=8, count=100, budget=30000, generations=30, max_cost=
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="benchmark-results")
+    parser.add_argument("--selection", choices=("tree", "order"), default="tree")
+    parser.add_argument("--profile", choices=tuple(PROFILES), default="consistency")
     parser.add_argument("--mode", choices=("compiled", "interpreted"), default="compiled")
     parser.add_argument("--seed-baselines", action="store_true")
     parser.add_argument("--density", type=float)

@@ -48,3 +48,13 @@ class BenchmarkTests(TestCase):
             self.assertEqual(len(rows), 10)
             self.assertEqual(len(set(r["map_seed"] for r in rows)), 2)
             self.assertEqual(json.loads((Path(folder) / "run.json").read_text())["count"], 2)
+
+    def test_parent_log_and_weights(self):
+        with TemporaryDirectory() as folder:
+            for profile, expected in [("original", 5), ("consistency", 20)]:
+                run(folder, count=1, size=3, generations=2, profile=profile)
+                record = json.loads((Path(folder) / "run.json").read_text())
+                self.assertEqual(record["config"]["weights"]["consistency"], expected)
+                self.assertEqual(len(record["parent_history"]), 1)
+                selected = record["parent_history"][0]["selected"]
+                self.assertEqual(len({repr(expr) for _, expr, _ in selected}), 4)

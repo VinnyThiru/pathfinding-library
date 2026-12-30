@@ -46,3 +46,27 @@ class EvolutionTests(unittest.TestCase):
     def test_impossible_cross_stops(self, cross):
         with self.assertRaises(RuntimeError):
             next_generation(self.scored, Random(42))
+
+    def test_skip_repeated_parents_in_rank_order(self):
+        scores = [("h", 9), ("h", 10), ("h", 9), ("h", 9),
+                  (1, None), ("g", 5), (("+", "g", "h"), 5),
+                  (("+", "g", "h"), 4), (2, 0)]
+        trace = []
+        pop = next_generation(scores, Random(3), parent_history=trace)
+        self.assertEqual(pop[:4], ["h", "g", ("+", "g", "h"), 2])
+        self.assertEqual(len(pop), 100)
+        self.assertEqual([r[0] for r in trace[0]["selected"]], [1, 5, 6, 8])
+        self.assertEqual([e for e, _ in trace[0]["top_four"]], ["h"]*4)
+
+    def test_too_few_distinct_valid_parents(self):
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            select_elites([("h", 1)] * 100 + [("g", 0), (2, 1), (3, None)])
+
+    def test_order_skips_rescaled_and_squared_h(self):
+        scored = [(e, 100-i) for i,e in enumerate([
+            "h", ("*", 2, "h"), ("*", "h", "h"), ("/", 1, ("-", "g", 5)),
+            "g", ("+", "g", "h"), ("+", "g", ("*", 2, "h"))])]
+        self.assertEqual(select_elites(scored, selection="order"),
+                         ["h", *BASELINES[:3]])
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            select_elites(scored[:5], selection="order")

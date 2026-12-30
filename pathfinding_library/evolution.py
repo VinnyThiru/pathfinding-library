@@ -4,25 +4,51 @@ from math import isfinite
 from random import Random
 
 from .crossover import crossover
+from .compiler import prepare
+from .expressions import InvalidPriority
 from .mutation import mutate
 from .population import initialize_population, score_candidate, valid_candidate
 from .training import generate_map
 
 
-def select_elites(scored):
-    """Take (expression, fitness) pairs in caller's preferred tie order.
+def priority_order(expr):
+    """Sample relative priorities including ties. Equal samples are not a proof."""
+    fn = prepare(expr)
+    values = [fn(g, h) for g in (1, 2, 5, 20, 100, 500)
+              for h in (0, 1, 2, 5, 20, 80, 158)]
+    ranks = {value: i for i, value in enumerate(sorted(set(values)))}
+    return tuple(ranks[value] for value in values)
 
-    None means disqualification. Zero is a valid score. Duplicate formulas
-    are allowed, so each selected slot represents a population member.
-    """
+
+def select_elites(scored, *, parent_history=None, selection="tree"):
+    """Rank valid candidates stably and retain four distinct expression trees."""
+    if selection not in ("tree", "order"):
+        raise ValueError("selection must be tree or order")
     eligible = [(expr, score) for expr, score in scored
                 if score is not None and isfinite(score)]
-    if len(eligible) < 4:
-        raise ValueError("Four scored candidates are required")
     eligible.sort(key=lambda pair: pair[1], reverse=True)
-    #above expression returns a list of tuples, where each tuple contains an expression and its corresponding fitness score. The list is sorted in descending order based on the fitness scores, so that the candidates with the highest fitness scores are at the front of the list. The function then returns a list of the top four expressions (the elites) from this sorted list.
-    return [expr for expr, score in eligible[:4]]
-    #the above expression returns a list of the top four expressions (the elites) from this sorted list. python unpacks expr and score then only adds expr to the new list
+    # Skip copies and keep scanning down the ranking until four slots are full.
+    chosen = []
+    seen = set()
+    orders = set()
+    for rank, (expr, score) in enumerate(eligible, start=1):
+        if expr in seen:
+            continue
+        seen.add(expr)
+        if selection == "order":
+            try:
+                order = priority_order(expr)
+            except (ArithmeticError, InvalidPriority):
+                continue
+            if order in orders:
+                continue
+            orders.add(order)
+        chosen.append((rank, expr, score))
+        if len(chosen) == 4:
+            if parent_history is not None:
+                parent_history.append({"top_four": eligible[:4], "selected": chosen})
+            return [parent for _, parent, _ in chosen]
+    raise ValueError("Four distinct eligible expressions are required")
 
 
 def _offspring(operator, *args):
@@ -38,13 +64,13 @@ def _offspring(operator, *args):
     #Only raises an error if all 100 attempts fail.
 
 
-def next_generation(scored, rng: Random):
+def next_generation(scored, rng: Random, *, parent_history=None, selection="tree"):
     """Carry four elites forward, then generate 72 mutations and 24 crosses.
 
     Reuse the same seeded Random across generations. The caller evaluates
     the returned population, including runtime checks for invalid math.
     """
-    parents = select_elites(scored)
+    parents = select_elites(scored, parent_history=parent_history, selection=selection)
     population = parents.copy()
     # copies the parents list to a new list called population, which will hold the next generation of candidates. This ensures that the original parents list remains unchanged
     for parent in parents:
@@ -63,7 +89,8 @@ def next_generation(scored, rng: Random):
 def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
            generations, maps_per_density=1, memory_score=None,
            patience=10, min_delta=0, history=None, mode="compiled",
-           seed_baselines=True, density=None):
+           seed_baselines=True, density=None, parent_history=None,
+           selection="tree"):
     """Return (final expression, raw fitness) after generations scored batches.
 
     The initial population counts as generation one. Each batch contains
@@ -133,4 +160,4 @@ def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
             history.append((generation + 1, winner, best, stale))
         if generation + 1 == generations or stale == patience:
             return winner, best
-        population = next_generation(scored, rng)
+        population = next_generation(scored, rng, parent_history=parent_history, selection=selection)

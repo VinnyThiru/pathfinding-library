@@ -71,3 +71,23 @@ and five maps per density each generation uses five fixed and five fresh maps.
 - `benchmarks/pathfinding/`: grid environments, baseline comparisons, and benchmark runner.
 - `tests/`: automated tests for the library.
 - `examples/`: usage examples as the library develops.
+
+## Parent diversity and fitness profiles
+
+At each reproduction step, scan valid candidates in descending fitness order.
+Ties retain population order. The default selection skips duplicate expression
+trees and keeps the next best distinct candidate. If fewer than four qualify,
+selection raises an error. The reproduction quotas remain 4 elites, 72 mutations
+and 24 crossover children.
+
+With `--selection order`, also skip candidates producing the same priority
+ordering (including ties) on a fixed 6 by 7 grid of test inputs. Formulas
+undefined on those probes cannot be parents in this mode. This approximates
+behavior, so formulas may agree here and differ elsewhere.
+
+The benchmark default `--profile consistency` assigns 20 to consistency and 5
+to bytecode efficiency. Use `--profile original` to swap those two weights back.
+Both keep success at 40, optimality at 30, worst case at 5 and memory at 0.
+For each reproduction, run.json records the unfiltered top four eligible pairs
+and the selected (eligible rank, tree, raw fitness) triples in parent_history.
+The final scored generation has no reproduction step.
