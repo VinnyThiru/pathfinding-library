@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .training import TrainingMap
+from .compiler import prepare
 from .expressions import Expression
 
 
@@ -22,12 +23,14 @@ class Trial:
     exhausted: bool
 
 
-def run_trial(grid: TrainingMap, expression: Expression, bytecode_budget: int) -> Trial:
+def run_trial(grid: TrainingMap, expression: Expression, bytecode_budget: int,
+              *, mode="compiled") -> Trial:
     """Stop before opcode budget+1. Invalid math propagates to the caller."""
     if type(bytecode_budget) is not int or bytecode_budget < 0:
         raise ValueError("Expected a nonnegative integer budget")
     if sys.implementation.name != "cpython" or sys.gettrace() is not None:
         raise RuntimeError("Use CPython without an active tracer")
+    score_fn = prepare(expression, mode)
     used = 0
 
     def trace(frame, event, arg):
@@ -47,7 +50,7 @@ def run_trial(grid: TrainingMap, expression: Expression, bytecode_budget: int) -
     current.f_trace_opcodes = True
     try:
         sys.settrace(trace)
-        cost = grid.path_cost(expression)
+        cost = grid.search(score_fn)
     except _Limit:
         return Trial(None, used, True)
     finally:

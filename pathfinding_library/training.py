@@ -5,7 +5,8 @@ from math import inf, isfinite
 from random import Random
 from typing import Optional
 
-from .expressions import Expression, evaluate
+from .expressions import Expression
+from .compiler import prepare
 
 Point = tuple[int, int]
 
@@ -27,9 +28,13 @@ class TrainingMap:
         Use the same queue, tie breaks and movement rules for each candidate.
         Invalid expressions propagate errors for the caller to reject.
         """
+        return self.search(prepare(expression))
+
+    def search(self, score_fn) -> Optional[int]:
+        """Use one prepared priority callable throughout the search."""
         def priority(node, g):
             distance = abs(node[0] - self.goal[0]) + abs(node[1] - self.goal[1])
-            score = evaluate(expression, {"g": g, "h": distance * self.cost_range[0]})
+            score = score_fn(g, distance * self.cost_range[0])
             if not isfinite(score):
                 raise ValueError("Nonfinite priority")
             return score

@@ -23,12 +23,40 @@ All five entries use identical test maps from a separate random stream.
 The winner may duplicate a baseline. Invalid arithmetic disqualifies the
 winner and aborts the benchmark.
 
-The runner sets patience=5. After five rounds without a challenger beating
+The runner allows up to 30 generations with patience=10. After ten rounds without a challenger beating
 the incumbent by more than min_delta (default zero raw fitness points),
 training stops. Both compete on the same fixed and fresh batches each round.
-Calling evolve directly defaults to fixed generations. Pass history=[] to
+Set patience=None in evolve for fixed generations. Pass history=[] to
 collect (round, expression, fitness, consecutive rounds without improvement).
 Memory scoring is disabled in this benchmark.
+
+## Comparing execution modes
+
+Trees still drive mutation and crossover. The compiled evaluator converts a
+validated tree into a cached Python callable before the opcode counter starts.
+Only g, h, finite numeric literals and the four arithmetic operators are allowed.
+Each arithmetic result is checked for finiteness. The interpreted evaluator
+uses the recursive tree walker through the same search interface. Both count
+search work only, excluding preparation. This interface changes opcode counts
+relative to older versions. Rerun both modes on the same revision.
+
+The benchmark defaults to 100 random candidates. Add --seed-baselines to
+insert the four reference formulas. Random generation can still produce any
+baseline, including h. Direct library calls retain seed_baselines=True for
+compatibility. Baselines are always included in the comparison.
+
+Run the same weighted test in both modes:
+
+```sh
+for mode in interpreted compiled; do
+  python -m benchmarks.pathfinding.runner --mode "$mode" --out "benchmark-results/$mode" \
+    --size 80 --density 0.40 --max-cost 10 --maps-per-density 5 \
+    --budget 100000 --seed 42 --count 100 --patience 10 --generations 30
+done
+```
+
+The density option applies to both training and evaluation. With one density
+and five maps per density each generation uses five fixed and five fresh maps.
 
 ## Workflow
 

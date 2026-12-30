@@ -30,14 +30,14 @@ def valid_candidate(expression):
     return True
 
 
-def initialize_population(*, seed: int, size=100, max_depth=8):
+def initialize_population(*, seed: int, size=100, max_depth=8, seed_baselines=True):
     """Keep duplicates and constants. Depth counts edges, including for seeds."""
     if type(seed) is not int or type(size) is not int or size < len(BASELINES):
         raise ValueError("Supply an integer seed and size >= 4")
     if type(max_depth) is not int or not 2 <= max_depth <= 12:
         raise ValueError("Use a depth from 2 to 12")
     rng = Random(seed)
-    population = list(BASELINES)
+    population = list(BASELINES) if seed_baselines else []
     while len(population) < size:
         candidate = _random_tree(rng, max_depth)
         if valid_candidate(candidate):
@@ -46,7 +46,7 @@ def initialize_population(*, seed: int, size=100, max_depth=8):
 
 
 def score_candidate(expression, maps, *, bytecode_budget, weights,
-                    memory_score=None):
+                    memory_score=None, mode="compiled"):
     """Return None for invalid math, zero credit for each unsuccessful trial.
 
     maps contains (grid, optimal_cost) pairs from generate_map. If memory
@@ -60,7 +60,7 @@ def score_candidate(expression, maps, *, bytecode_budget, weights,
     trials = []
     for grid, optimal in maps:
         try:
-            trial = run_trial(grid, expression, bytecode_budget)
+            trial = run_trial(grid, expression, bytecode_budget, mode=mode)
         except (ArithmeticError, InvalidPriority):
             return None
         if trial.cost is None:

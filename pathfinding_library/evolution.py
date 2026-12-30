@@ -62,11 +62,12 @@ def next_generation(scored, rng: Random):
 
 def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
            generations, maps_per_density=1, memory_score=None,
-           patience=None, min_delta=0, history=None):
+           patience=10, min_delta=0, history=None, mode="compiled",
+           seed_baselines=True, density=None):
     """Return (final expression, raw fitness) after generations scored batches.
 
     The initial population counts as generation one. Each batch contains
-    maps_per_density maps at each of five obstacle densities. Both batches
+    maps_per_density maps at each selected density. Both batches
     influence selection, so keep test maps separate. Ties retain input order.
     """
     if patience is not None and (type(patience) is not int or patience < 1):
@@ -82,19 +83,21 @@ def evolve(*, seed, grid_size, cost_range, bytecode_budget, weights,
     map_rng = Random(f"maps:{seed}")
     rng = Random(f"reproduction:{seed}")
 
+    densities = (0.05, 0.10, 0.15, 0.20, 0.25) if density is None else (density,)
+
     def batch():
         return tuple(
             generate_map(seed=map_rng.getrandbits(128), size=grid_size,
                          cost_range=cost_range, density=density)
-            for density in (0.05, 0.10, 0.15, 0.20, 0.25)
+            for density in densities
             for _ in range(maps_per_density)
         )
 
     def score(expr, maps):
         return score_candidate(expr, maps, bytecode_budget=bytecode_budget,
-                               weights=weights, memory_score=memory_score)
+                               weights=weights, memory_score=memory_score, mode=mode)
 
-    population = initialize_population(seed=seed)
+    population = initialize_population(seed=seed, seed_baselines=seed_baselines)
     incumbent = None
     stale = 0
     fixed = batch()

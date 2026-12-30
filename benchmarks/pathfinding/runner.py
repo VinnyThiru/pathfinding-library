@@ -15,13 +15,13 @@ WEIGHTS = dict(optimality=30, bytecode_efficiency=20, success_rate=40,
                memory_efficiency=0, consistency=5, worst_case=5)
 
 
-def benchmark(expression, maps, budget):
+def benchmark(expression, maps, budget, *, mode="compiled"):
     solvers = {**SOLVERS, "WCKD": expression}
     rows = []
     for index, key, density, grid, optimal in maps:
         for name, formula in solvers.items():
             try:
-                trial = run_trial(grid, formula, budget)
+                trial = run_trial(grid, formula, budget, mode=mode)
             except (ArithmeticError, InvalidPriority) as exc:
                 raise ValueError(f"{name} disqualified on map {index}") from exc
             rows.append(dict(map_id=index, map_seed=str(key), density=density,
@@ -32,13 +32,16 @@ def benchmark(expression, maps, budget):
     return rows
 
 
-def run(out, seed=42, size=8, count=100, budget=30000, generations=10, max_cost=1):
+def run(out, seed=42, size=8, count=100, budget=30000, generations=30, max_cost=1,
+        patience=10, mode="compiled", seed_baselines=False, density=None,
+        maps_per_density=1):
     history = []
     config = dict(seed=seed, grid_size=size, cost_range=(1, max_cost),
                   bytecode_budget=budget, weights=WEIGHTS, generations=generations,
-                  patience=5)
+                  patience=patience, mode=mode, seed_baselines=seed_baselines,
+                  density=density, maps_per_density=maps_per_density)
     winner, score = evolve(**config, history=history)
-    rows = benchmark(winner, cases(seed, size, count, config["cost_range"]), budget)
+    rows = benchmark(winner, cases(seed, size, count, config["cost_range"], density), budget, mode=mode)
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     with (out / "trials.csv").open("w", newline="") as stream:
@@ -60,7 +63,10 @@ def run(out, seed=42, size=8, count=100, budget=30000, generations=10, max_cost=
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="benchmark-results")
+    parser.add_argument("--mode", choices=("compiled", "interpreted"), default="compiled")
+    parser.add_argument("--seed-baselines", action="store_true")
+    parser.add_argument("--density", type=float)
     for option, default in dict(seed=42, size=8, count=100, budget=30000,
-                                generations=10, max_cost=1).items():
+                                generations=30, max_cost=1, patience=10, maps_per_density=1).items():
         parser.add_argument("--" + option.replace("_", "-"), type=int, default=default)
     run(**vars(parser.parse_args()))
