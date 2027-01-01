@@ -4,10 +4,14 @@ from random import Random
 
 from .expressions import OPERATORS, Expression
 
+# A leaf ends a branch. Small constants let evolution try offsets or
+# scalings such as h + 1 or 0.5*g without building them from scratch.
 LEAVES = ("g", "h", 0.5, 1, 2, 3, 5)
 
 
 def _paths(tree, path=()):
+    # Yield one address at a time. () means the whole tree, (1,) its left
+    # branch, and (2, 1) the left child of the right branch.
     yield path
     if isinstance(tree, tuple):
         for index in (1, 2):
@@ -15,6 +19,7 @@ def _paths(tree, path=()):
 
 
 def _grow(rng, depth):
+    # Each new operator uses one level of the remaining depth allowance.
     if depth == 0 or rng.random() < 0.5:
         return rng.choice(LEAVES)
     return (rng.choice(tuple(OPERATORS)), _grow(rng, depth - 1),
@@ -33,14 +38,21 @@ def mutate(tree: Expression, rng: Random, max_depth: int = 12) -> Expression:
     paths = list(_paths(tree))
     if any(len(path) > max_depth for path in paths):
         raise ValueError("Parent exceeds max_depth")
+    # Pick a location uniformly from all tree nodes, including the root.
     path = rng.choice(paths)
     node = tree
     for index in path:
         node = node[index]
+    # A location three edges down in a depth-12 tree leaves nine edges
+    # available to the new subtree.
     child = _grow(rng, max_depth - len(path))
+    # If we drew the original subtree, force a visible change. A different
+    # tree can still choose the same cells as its parent.
     if child == node:
         child = rng.choice([leaf for leaf in LEAVES if leaf != node])
 
+    # Rebuild only the ancestors of the changed branch. The original tuples
+    # remain intact, so the parent can be reused for other children.
     def replace(current, remaining):
         if not remaining:
             return child
