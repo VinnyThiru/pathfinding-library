@@ -43,6 +43,9 @@ def run_trial(grid: TrainingMap, expression: Expression, bytecode_budget: int,
         # On entry to each Python function, ask for individual instruction events.
         # A single source line can execute many instructions.
         if event == "call":
+            # Attach the callback before requesting opcodes. On CPython 3.13,
+            # waiting until the return below can miss the first call to search.
+            frame.f_trace = trace
             frame.f_trace_lines = False
             frame.f_trace_opcodes = True
         elif event == "opcode":

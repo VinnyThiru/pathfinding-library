@@ -44,6 +44,9 @@ class CompilerTests(unittest.TestCase):
             self.assertEqual(density, .4)
             for expr in BASELINES:
                 fast = run_trial(grid, expr, 1000000)
+                # The first search must count the same work as a repeat, even
+                # before we test the exact budget and one instruction below it.
+                self.assertEqual(run_trial(grid, expr, 1000000), fast)
                 slow = run_trial(grid, expr, 1000000, mode="interpreted")
                 self.assertIsNotNone(fast.cost)
                 self.assertEqual(fast.cost, slow.cost)
